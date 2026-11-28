@@ -631,7 +631,7 @@ function onClickNewGame()
 
   updateHudStatus()
   broadcastToAll(
-    string.format("🐷 Sweet Dreams, Little Pigs! New game started! Pink draws %d, Yellow draws 5 (Yellow gets +2☁️ on Turn 1; Goal: %d⭐).", pinkDeal, state.target),
+    string.format("🐷 Sweet Dreams, Little Pigs! New game started! Pink draws %d, Yellow draws 5 (Yellow gets +3☁️ on Turn 1; Goal: %d⭐).", pinkDeal, state.target),
     { 1, 0.9, 0.5 }
   )
 end
@@ -1058,7 +1058,7 @@ function calculateSnore(color)
   if sleepSeriesCount >= 2 then
     sleepResBonus = (hrKey == "double_res") and 2 or 1
   end
-  local yellowT1Bonus = (state.round == 1 and color == "Yellow") and 2 or 0
+  local yellowT1Bonus = (state.round == 1 and color == "Yellow") and 3 or 0
 
   local piggyBonus = (hrKey == "piggy_bank") and (tonumber(state.savedCloud[color]) or 0) or 0
   local warmBlanketBonus = (hrKey == "warm_blanket") and (tonumber(state.warmBlanketBonus[color]) or 0) or 0

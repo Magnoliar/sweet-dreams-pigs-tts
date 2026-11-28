@@ -631,7 +631,7 @@ function onClickNewGame()
 
   updateHudStatus()
   broadcastToAll(
-    string.format("🐷 《猪你好梦》新局开始！粉方先手抽 %d 张，黄方后手抽 5 张（黄方首回合碗里额外 +2☁️，目标 %d⭐）。", pinkDeal, state.target),
+    string.format("🐷 《猪你好梦》新局开始！粉方先手抽 %d 张，黄方后手抽 5 张（黄方首回合碗里额外 +3☁️，目标 %d⭐）。", pinkDeal, state.target),
     { 1, 0.9, 0.5 }
   )
 end
@@ -1058,7 +1058,7 @@ function calculateSnore(color)
   if sleepSeriesCount >= 2 then
     sleepResBonus = (hrKey == "double_res") and 2 or 1
   end
-  local yellowT1Bonus = (state.round == 1 and color == "Yellow") and 2 or 0
+  local yellowT1Bonus = (state.round == 1 and color == "Yellow") and 3 or 0
 
   local piggyBonus = (hrKey == "piggy_bank") and (tonumber(state.savedCloud[color]) or 0) or 0
   local warmBlanketBonus = (hrKey == "warm_blanket") and (tonumber(state.warmBlanketBonus[color]) or 0) or 0
