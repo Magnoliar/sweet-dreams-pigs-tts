@@ -84,6 +84,7 @@ state = {
   turn = "Pink",
   buysThisTurn = 0,
   mktDiscUsed = false,
+  marketSlot1Age = 0,
   target = 15,
   savedCloud = { Pink = 0, Yellow = 0 },
   warmBlanketBonus = { Pink = 0, Yellow = 0 },
@@ -112,6 +113,7 @@ function onLoad(save_state)
       state.turn = decoded.turn or "Pink"
       state.buysThisTurn = tonumber(decoded.buysThisTurn) or 0
       state.mktDiscUsed = (decoded.mktDiscUsed == true)
+      state.marketSlot1Age = tonumber(decoded.marketSlot1Age) or 0
       state.target = tonumber(decoded.target) or 15
       if decoded.savedCloud then
         state.savedCloud.Pink = tonumber(decoded.savedCloud.Pink) or 0
@@ -595,6 +597,7 @@ function onClickNewGame()
   state.turn = "Pink"
   state.buysThisTurn = 0
   state.mktDiscUsed = false
+  state.marketSlot1Age = 0
   state.target = (hrKey == "fast_sprint") and 12 or 15
   state.savedCloud = { Pink = 0, Yellow = 0 }
   state.warmBlanketBonus = { Pink = 0, Yellow = 0 }
@@ -625,7 +628,7 @@ function onClickNewGame()
   end
 
   -- 回收所有牌（含手牌区、出牌区、弃牌堆、集市槽位及混入牌堆的集市/苹果牌）并洗匀重发
-  local pinkDeal = (hrKey == "fast_sprint") and 5 or 4
+  local pinkDeal = 4
   buildMarketBuyButtonsUI()
   resetAllGameCardsAndDeal(pinkDeal, 5)
 
@@ -834,6 +837,29 @@ function resetAllGameCardsAndDeal(pinkDeal, yellowDeal)
       end, 0.35)
     end, 0.35)
   end, 0.25)
+end
+
+function getMarketSlotCard(slotIdx)
+  local z = getObjectFromGUID(GUIDS.MARKET_SLOT_ZONES[slotIdx])
+  if not z then return nil end
+  for _, obj in ipairs(z.getObjects()) do
+    if obj.type == "Card" and not obj.is_face_down then
+      return obj
+    end
+  end
+  return nil
+end
+
+function shiftMarketLeftFrom(startSlot)
+  local count = getMarketCount()
+  for i = startSlot + 1, count do
+    local card = getMarketSlotCard(i)
+    if card then
+      local sp = POS.MARKET_SLOTS[i - 1]
+      card.setPositionSmooth({ sp[1], sp[2] + 0.05, sp[3] }, false, false)
+      card.setRotationSmooth({ 0, 90, 0 }, false, false)
+    end
+  end
 end
 
 function refillMarketSlots()
@@ -1056,7 +1082,7 @@ function calculateSnore(color)
 
   local sleepResBonus = 0
   if sleepSeriesCount >= 2 then
-    sleepResBonus = (hrKey == "double_res") and 2 or 1
+    sleepResBonus = (hrKey == "double_res") and 4 or 2
   end
   local yellowT1Bonus = (state.round == 1 and color == "Yellow") and 3 or 0
 
@@ -1168,10 +1194,37 @@ function endTurn(color)
     drawCardsWithReshuffle(color, 5, drawPos, discardPos, uprightY)
   end, 0.4)
 
-  -- 补齐集市展示区
-  Wait.time(function()
-    refillMarketSlots()
-  end, 0.5)
+  -- Dynamic Market Slot 1 (after 2 consecutive unbought turns, return Slot 1 to Market Deck bottom & shift left)
+  local slot1Card = getMarketSlotCard(1)
+  local marketDeck = findDeckOrCardAt(POS.MARKET_DECK, 2.5)
+  local rotatedMsg = nil
+  if slot1Card then
+    state.marketSlot1Age = (state.marketSlot1Age or 0) + 1
+    if state.marketSlot1Age >= 2 and marketDeck then
+      state.marketSlot1Age = 0
+      local cname = slot1Card.getName()
+      if cname == "" then cname = "Slot 1 Card" end
+      marketDeck.setPositionSmooth({ POS.MARKET_DECK[1], POS.MARKET_DECK[2] + 1.0, POS.MARKET_DECK[3] }, false, false)
+      slot1Card.setPositionSmooth({ POS.MARKET_DECK[1], POS.MARKET_DECK[2], POS.MARKET_DECK[3] }, false, false)
+      slot1Card.setRotationSmooth({ 0, 90, 180 }, false, false)
+      Wait.time(function()
+        shiftMarketLeftFrom(1)
+        Wait.time(function()
+          refillMarketSlots()
+        end, 0.35)
+      end, 0.35)
+      rotatedMsg = string.format("🔁 Dynamic Market: [%s] went unbought for 2 turns -> placed on Market Deck bottom & slid left!", cname)
+    else
+      Wait.time(function()
+        refillMarketSlots()
+      end, 0.5)
+    end
+  else
+    state.marketSlot1Age = 0
+    Wait.time(function()
+      refillMarketSlots()
+    end, 0.5)
+  end
 
   -- 轮次推进提示
   if color == "Pink" then
@@ -1185,6 +1238,11 @@ function endTurn(color)
   updateHudStatus()
 
   broadcastToAll(string.format("🔄 %s ended turn: bowl cleared, cards discarded, drew 5 & refilled Market!", getColorLabel(color)), getColorTint(color))
+  if rotatedMsg then
+    broadcastToAll(rotatedMsg, { 0.78, 0.92, 1.0 })
+  elseif state.marketSlot1Age == 1 then
+    broadcastToAll("⏳ Market Slot 1 unbought for 1 turn (rotates to deck bottom if unbought next turn)", { 0.88, 0.88, 0.75 })
+  end
 end
 
 function drawCardsWithReshuffle(color, need, drawPos, discardPos, uprightY)
@@ -1360,7 +1418,7 @@ function getBowlSnoreChips()
   return bowlChips
 end
 
-function executeBuyCard(isStaple, targetObj, meta)
+function executeBuyCard(isStaple, targetObj, meta, slotIdx)
   local color = state.turn or "Pink"
   local cardName = meta.name or (isStaple and "Bedtime Apple" or "Card")
   local cost = tonumber(meta.cost) or (isStaple and 2 or 0)
@@ -1417,9 +1475,16 @@ function executeBuyCard(isStaple, targetObj, meta)
   end
 
   if not isStaple then
+    if slotIdx == 1 then
+      state.marketSlot1Age = 0
+    end
+    local sIdx = slotIdx or 1
     Wait.time(function()
-      refillMarketSlots()
-    end, 0.35)
+      shiftMarketLeftFrom(sIdx)
+      Wait.time(function()
+        refillMarketSlots()
+      end, 0.3)
+    end, 0.25)
   end
 
   local remainBowl = #bowlChips - cost
@@ -1462,7 +1527,7 @@ function buyFromMarketSlot(slotIdx)
   end
 
   local meta = parseGMNotes(targetCard)
-  executeBuyCard(false, targetCard, meta)
+  executeBuyCard(false, targetCard, meta, slotIdx)
 end
 
 function buyFromStaple()
